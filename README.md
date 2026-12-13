@@ -58,14 +58,23 @@ The iMate now boots OpenAstro from its internal eMMC. The SD card is no longer n
 
 | Setting | Value |
 |---------|-------|
-| Hostname | `openastro` |
+| Hostname | `openastro` (`openastro.local` via mDNS) |
 | Login | `astro` / `astro` - **change immediately:** `passwd` |
 | WiFi AP | `OpenAstro-XXXX` (5 GHz, XXXX = last 4 hex of the WiFi MAC), password `12345678` |
 | AP address | `172.24.1.1` (DHCP for clients) |
 | Ethernet | DHCP |
 | Status LED | Solid red = on |
 
-Reach it over ethernet (`ssh astro@<ip>`) or by joining the `OpenAstro-…` WiFi.
+**Connecting**
+
+- **On the hotspot** (`OpenAstro-XXXX`): `ssh astro@172.24.1.1`. This always
+  works: the access point starts automatically at every boot.
+- **On your network** (Ethernet or WiFi): `ssh astro@openastro.local`, or the
+  IP address your router assigned. `.local` names work on macOS, iOS,
+  Windows 10/11 and most Linux desktops.
+- **`openastro.lan`** works only if your router registers device names
+  (OpenWrt and GL.iNet do; many routers do not).
+- **If you change the hostname**, use `<new-name>.local`.
 
 ### Connect to your own network instead (optional)
 
@@ -80,7 +89,7 @@ practice:
 
 - While joined to your home network, the `OpenAstro-XXXX` hotspot is **off**.
   Reach the device through your network instead: the AlpacaBridge web UI is at
-  `http://openastro.lan:6800/` (or `http://<device-ip>:6800/` - find the
+  `http://openastro.local:6800/` (or `http://<device-ip>:6800/` - find the
   address on your router).
 - When your network is out of range - e.g. at a dark site - NetworkManager
   brings the hotspot back **automatically**; no action needed.
