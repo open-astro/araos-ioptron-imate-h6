@@ -42,7 +42,7 @@ apt-get install -y -qq \
     network-manager dnsmasq-base polkitd iptables iw wireless-regdb \
     libgpiod3 gpiod \
     curl gnupg ca-certificates \
-    avahi-daemon \
+    avahi-daemon bluez \
     >/dev/null
 
 # ============================================================
@@ -74,6 +74,10 @@ rm -f /etc/NetworkManager/conf.d/10-openastro-wlan0-unmanaged.conf \
       /etc/systemd/system/openastro-ap-up.service
 
 systemctl enable NetworkManager >/dev/null 2>&1 || true
+# Bluetooth: install BlueZ and enable bluetoothd explicitly rather than rely
+# on the base image's package set and presets. The UWE5622 attach
+# (sprd-bluetooth.service) stays with the Armbian vendor image.
+systemctl enable bluetooth >/dev/null 2>&1 || true
 
 # UWE5622 driver override: the sprdwl_ng module Armbian bundles fails
 # wpa_supplicant AP-mode init on this kernel; ship a known-good build of the
