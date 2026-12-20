@@ -1,8 +1,8 @@
-# OpenAstro for the iOptron iMate
+# AraOS for the iOptron iMate
 
 <img src="docs/araos-logo.png" alt="AraOS logo" width="240">
 
-OpenAstro OS for the **iOptron iMate** (OrangePi 3 LTS / Allwinner H6): an
+AraOS for the **iOptron iMate** (OrangePi 3 LTS / Allwinner H6): an
 [Armbian](https://www.armbian.com/)-based **Debian 13 (Trixie)** image on a
 mainline kernel - with the iMate's WiFi access point, full GPIO/power-port
 support, and [AlpacaBridge](https://github.com/open-astro/AlpacaBridge)
@@ -52,7 +52,7 @@ With the SD card removed, power the iMate back on:
 ### 3. Remove the SD - done
 
 When the LED is **solid green**, power off, **remove the microSD**, and power back on.
-The iMate now boots OpenAstro from its internal eMMC. The SD card is no longer needed.
+The iMate now boots AraOS from its internal eMMC. The SD card is no longer needed.
 
 ## First boot defaults
 
@@ -82,7 +82,7 @@ Everything is done from the **WiFi** card in the AlpacaBridge web UI (Server
 Info tab): scan for networks, join one with its password, and manage the
 Personal Hotspot - no command line needed.
 
-**Hotspot-or-client, never both (iMate limitation).** Unlike OpenAstro boards
+**Hotspot-or-client, never both (iMate limitation).** Unlike AraOS boards
 with Broadcom WiFi (e.g. the Orange Pi 4 Pro), the iMate's UWE5622 chip cannot
 run the hotspot and a client connection at the same time. What that means in
 practice:
@@ -107,7 +107,7 @@ The appliance works out of the box, even at a dark site with no internet.
 
 The hotspot is a NetworkManager profile (`OpenAstro-AP`), so the AlpacaBridge
 **Personal Hotspot** card manages it natively - name, password, band and
-on/off all work from the web UI, same as on the other OpenAstro boards. (The
+on/off all work from the web UI, same as on the other AraOS boards. (The
 iMate's UWE5622 firmware rejects the PSK-SHA256 key-management variant that
 NetworkManager advertises by default; the image ships a dispatcher hook,
 `/etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only`, that pins the hotspot
@@ -126,14 +126,14 @@ add it in the AlpacaBridge web UI as a **Switch → iOptron → iMate PowerBox**
 
 ## Restore stock iOptron firmware
 
-OpenAstro lives on the eMMC, so to go back to stock use iOptron's official SD card
+AraOS lives on the eMMC, so to go back to stock use iOptron's official SD card
 recovery image: [Restore/Update iMate IMG File](https://www.ioptron.com/Articles.asp?ID=366).
 After restoring, the stock login is `imate` / `imate` and the WiFi password is `12345678`.
 
 ## Build the image yourself
 
 The release image is built from a stock Armbian *Orange Pi 3 LTS* image plus the
-OpenAstro layer. On an **aarch64** host (another arm64 Debian/Armbian box, or the
+AraOS layer. On an **aarch64** host (another arm64 Debian/Armbian box, or the
 iMate itself - it's a native chroot, no emulation):
 
 ```bash
@@ -147,7 +147,7 @@ sudo build/build-openastro-image.sh armbian.img.xz images/openastro-imate.img.xz
 
 - [`build/build-openastro-image.sh`](build/build-openastro-image.sh) - customizes the
   Armbian image in a chroot and produces a compressed, flashable `.img.xz`.
-- [`openastro/openastro-setup.sh`](openastro/openastro-setup.sh) - the OpenAstro layer
+- [`openastro/openastro-setup.sh`](openastro/openastro-setup.sh) - the AraOS layer
   (NetworkManager WiFi + hotspot, libgpiod/GPIO, dark-for-imaging LEDs, eMMC auto-installer). Idempotent;
   also runnable directly on a booted Armbian board.
 - [`openastro/openastro-emmc-install.sh`](openastro/openastro-emmc-install.sh) - the
