@@ -1,6 +1,6 @@
 # OpenAstro for the iOptron iMate
 
-<img src="https://www.openastro.net/wp-content/uploads/2026/04/OpenAstro_logo.png" alt="OpenAstro logo" width="420">
+<img src="docs/araos-logo.png" alt="AraOS logo" width="240">
 
 OpenAstro OS for the **iOptron iMate** (OrangePi 3 LTS / Allwinner H6): an
 [Armbian](https://www.armbian.com/)-based **Debian 13 (Trixie)** image on a
