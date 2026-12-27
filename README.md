@@ -20,6 +20,14 @@ No SSH, no scripts, no configuration.
 
 ## Install
 
+> ⚠️ **Installing erases everything on the iMate, including your photos.**
+> The first time it starts from the SD card, the installer wipes the internal
+> storage (eMMC) by itself. It doesn't ask first and doesn't make a backup.
+> **Before you insert the SD card, copy your photos and anything else you want
+> to keep to another computer.** The stock iOptron system can be put back later
+> (see [Restore stock iOptron firmware](#restore-stock-ioptron-firmware)), but
+> your files can't.
+
 ### 1. Download + flash
 
 Grab the latest `openastro-imate.img.xz` from the [Releases](../../releases) page and
@@ -31,6 +39,9 @@ xzcat openastro-imate.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fs
 ```
 
 ### 2. First boot - from the SD card (installs to eMMC)
+
+**This step erases the internal storage.** If your photos are still on the iMate,
+stop and copy them off first.
 
 Insert the SD card, power on the iMate, and **watch the status LED**:
 
