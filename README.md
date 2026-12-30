@@ -48,7 +48,7 @@ Insert the SD card, power on the iMate, and **watch the status LED**:
 | LED | Meaning |
 |-----|---------|
 | 🔴🟢 **Red & green blinking** | Booting from the SD card - **do not remove the SD** |
-| 🔴 **Solid red** | Installing to eMMC - **do not remove the SD** |
+| 🔴 **Red blinking** | Installing to eMMC - **do not remove the SD** |
 | 🟢 **Solid green** | Install complete - power off and remove the SD card |
 
 ### 3. Second boot - without the SD card
@@ -106,8 +106,8 @@ means in practice:
 - To force the hotspot back while your network is in range, toggle
   **Personal Hotspot** on in the AlpacaBridge WiFi card (this disconnects the
   device from your network).
-- The radio also cannot scan while the hotspot is running, so network lists
-  are gathered during a brief hotspot interruption.
+- You can look for networks while the hotspot is on. After a restart the list
+  can take about half a minute to fill; press **Scan Again**.
 - **After a restart**, the iMate looks for your saved network for about 30
   seconds, then starts the hotspot if it can't join. If your router comes on
   later than that, for example after a power cut, restart the iMate or join

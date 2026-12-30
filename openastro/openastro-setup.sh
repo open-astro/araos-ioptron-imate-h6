@@ -60,9 +60,11 @@ apt-get install -y -qq \
 #   it, clients associate and complete the 4-way handshake reliably.
 # - 5 GHz needs a real regulatory domain before the AP will start (world
 #   domain forbids the channels), so the country is baked in at module load.
-# - The radio cannot scan while beaconing (no AP+STA concurrency); network
-#   lists must be gathered while the hotspot is down. That UX lives in
-#   AlpacaBridge, not here.
+# - The driver cannot install the key that management frame protection (PMF)
+#   needs, so a hotspot with PMF on does not start. PMF is off by default for
+#   wlan0 (conf.d below), whatever the profile says or leaves out.
+# - One radio: hotspot or home network, not both. It can scan while the hotspot
+#   is on (checked 2026-12-30).
 log "Configuring WiFi (NetworkManager)..."
 
 # Clean up the pre-NM hostapd stack (upgrades / re-runs on older installs).
@@ -131,6 +133,19 @@ esac
 exit 0
 EOF
 chmod +x /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only
+
+# PMF off by default on wlan0. Saving the hotspot in AlpacaBridge (a new name,
+# band, channel or password) rewrites the profile without its pmf, proto and
+# cipher lines, and the hotspot then failed to start on both bands, also after a
+# restart (seen 2026-12-30, AlpacaBridge 7.0.0). This default covers a profile
+# that doesn't set pmf. It applies to joined networks too; WPA3 is not lost by
+# it, since WPA3 (SAE) is not available on this radio.
+mkdir -p /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/20-openastro-wlan0-pmf.conf <<'EOF'
+[connection-openastro-wlan0]
+match-device=interface-name:wlan0
+wifi-sec.pmf=1
+EOF
 
 # The hotspot profile, under AlpacaBridge's well-known id ("OpenAstro-AP") so
 # the web UI's Personal Hotspot card edits this exact profile. Low autoconnect
@@ -413,14 +428,19 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/opena
 apt-get update -qq
 apt-get install -y -qq alpacabridge >/dev/null
 log "AlpacaBridge $(dpkg-query -W -f '${Version}' alpacabridge) installed."
-# Seed the WiFi regulatory country so the 5 GHz hotspot is allowed out of the
-# box (AlpacaBridge requires a persisted country before 5 GHz AP settings and
-# reads it from its state dir; the user can change it in the web UI).
-install -d /etc/alpacabridge/config
-if [ ! -f /etc/alpacabridge/config/wifi_country ]; then
-    echo "${AP_COUNTRY}" > /etc/alpacabridge/config/wifi_country
+# Seed the WiFi regulatory country so 5 GHz hotspot changes are allowed out of
+# the box: AlpacaBridge refuses them until a country is saved. It reads the
+# country from its state directory (images up to v2026.12.19 wrote it to
+# /etc/alpacabridge/config, which AlpacaBridge does not read). The user can
+# change it in the web UI.
+AB_CONFIG=/var/lib/alpacabridge/config
+install -d -o alpacabridge -g alpacabridge "$AB_CONFIG"
+if [ ! -f "$AB_CONFIG/wifi_country" ]; then
+    echo "${AP_COUNTRY}" > "$AB_CONFIG/wifi_country"
+    chown alpacabridge:alpacabridge "$AB_CONFIG/wifi_country"
 fi
-chown -R alpacabridge:alpacabridge /etc/alpacabridge/config 2>/dev/null || true
+rm -f /etc/alpacabridge/config/wifi_country
+rmdir /etc/alpacabridge/config 2>/dev/null || true
 fi
 
 log "OpenAstro OS layer complete (NM WiFi + libgpiod/GPIO + LEDs + eMMC auto-installer + AlpacaBridge)."
