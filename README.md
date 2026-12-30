@@ -108,10 +108,11 @@ means in practice:
   device from your network).
 - The radio also cannot scan while the hotspot is running, so network lists
   are gathered during a brief hotspot interruption.
-- **After a restart**, the iMate can come up on its hotspot even though your
-  network is saved. This was seen on the SynLink, which sets up WiFi the same
-  way. If `openastro.local` doesn't answer, look for the hotspot, join it and
-  pick your network again in AlpacaBridge.
+- **After a restart**, the iMate looks for your saved network for about 30
+  seconds, then starts the hotspot if it can't join. If your router comes on
+  later than that, for example after a power cut, restart the iMate or join
+  the hotspot and pick your network in AlpacaBridge. (Images up to `v2026.12.19`
+  don't wait and can start on the hotspot even with your router in range.)
 
 **To have both, connect the iMate to your network with Ethernet.** The hotspot
 then stays on.

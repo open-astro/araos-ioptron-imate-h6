@@ -184,7 +184,14 @@ for _ in $(seq 1 30); do [ -r "/sys/class/net/$IFACE/address" ] && break; sleep 
 mac=$(tr -d ':' < "/sys/class/net/$IFACE/address" | tr 'a-f' 'A-F')
 want="${AP_SSID_PREFIX}-${mac: -4}"
 cur=$(nmcli -g 802-11-wireless.ssid connection show OpenAstro-AP 2>/dev/null) || exit 0
-[ "$cur" = "$want" ] && exit 0
+# Only replace the image's placeholder; a name set in AlpacaBridge stays.
+[ "$cur" = "${AP_SSID_PREFIX}-AP" ] || exit 0
+# While openastro-hotspot-hold holds the hotspot, its live profile has
+# autoconnect off; "connection modify" would save that.
+for _ in $(seq 1 200); do
+    [ -e /run/openastro-hotspot-hold ] || break
+    sleep 1
+done
 nmcli connection modify OpenAstro-AP 802-11-wireless.ssid "$want"
 # Bounce the hotspot if it already beacons under the placeholder name.
 if nmcli -g GENERAL.STATE connection show OpenAstro-AP 2>/dev/null | grep -q activated; then
@@ -209,6 +216,42 @@ ExecStart=/usr/local/sbin/openastro-ap-ssid.sh
 WantedBy=multi-user.target
 EOF
 systemctl enable openastro-ap-ssid.service >/dev/null 2>&1
+
+# Saved WiFi before the hotspot at boot: both use wlan0, and NetworkManager can
+# start the hotspot before it has tried a saved network, so the unit doesn't
+# rejoin it after a reboot. See the script.
+install -m 0755 "$(dirname "$0")/openastro-hotspot-hold" /usr/local/sbin/openastro-hotspot-hold
+cat > /etc/systemd/system/openastro-hotspot-hold.service <<'EOF'
+[Unit]
+Description=OpenAstro: hold the hotspot while a saved WiFi network connects
+After=local-fs.target
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/local/sbin/openastro-hotspot-hold prepare
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/openastro-hotspot-release.service <<'EOF'
+[Unit]
+Description=OpenAstro: start the hotspot if no saved WiFi network connects
+After=NetworkManager.service openastro-hotspot-hold.service
+Wants=NetworkManager.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/sbin/openastro-hotspot-hold release
+ExecStopPost=-/usr/local/sbin/openastro-hotspot-hold unhold
+RuntimeMaxSec=180
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable openastro-hotspot-hold.service openastro-hotspot-release.service >/dev/null 2>&1
 
 log "WiFi configured (NM hotspot profile OpenAstro-AP)."
 
