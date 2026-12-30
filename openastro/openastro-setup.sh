@@ -62,7 +62,7 @@ apt-get install -y -qq \
 #   domain forbids the channels), so the country is baked in at module load.
 # - The driver cannot install the key that management frame protection (PMF)
 #   needs, so a hotspot with PMF on does not start. PMF is off by default for
-#   wlan0 (conf.d below), whatever the profile says or leaves out.
+#   wlan0 (conf.d below), unless the profile sets pmf itself.
 # - One radio: hotspot or home network, not both. It can scan while the hotspot
 #   is on (checked 2026-12-30).
 log "Configuring WiFi (NetworkManager)..."
@@ -104,7 +104,8 @@ options cfg80211 ieee80211_regdom=${AP_COUNTRY}
 EOF
 
 # UWE5622 + NM hotspot fix: strip PSK-SHA256 from the supplicant AP network
-# (see the section comment above).
+# (see the section comment above), and undo what a hotspot save in AlpacaBridge
+# drops from the profile.
 mkdir -p /etc/NetworkManager/dispatcher.d
 cat > /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only <<'EOF'
 #!/bin/sh
@@ -112,6 +113,11 @@ cat > /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only <<'EOF'
 # advertises PSK-SHA256, and NetworkManager hardcodes "WPA-PSK WPA-PSK-SHA256"
 # for AP-mode connections regardless of the pmf setting. Force the supplicant
 # network to plain WPA-PSK whenever a hotspot comes up on wlan0.
+#
+# Saving the hotspot in AlpacaBridge 7.0.0 drops proto, pairwise, group, pmf and
+# autoconnect-priority from its profile (open-astro/AlpacaBridge#4355). The
+# hotspot then also offers WPA1 and TKIP. Force WPA2/CCMP on the running
+# hotspot and put the settings back in the profile for the next start.
 [ "$1" = "wlan0" ] || exit 0
 case "$2" in up|reapply) ;; *) exit 0 ;; esac
 
@@ -125,11 +131,24 @@ km=$(wpa_cli -i wlan0 get_network "$id" key_mgmt 2>/dev/null)
 case "$km" in
 *SHA256*)
     wpa_cli -i wlan0 set_network "$id" key_mgmt WPA-PSK
+    wpa_cli -i wlan0 set_network "$id" proto RSN
+    wpa_cli -i wlan0 set_network "$id" pairwise CCMP
+    wpa_cli -i wlan0 set_network "$id" group CCMP
     wpa_cli -i wlan0 disable_network "$id"
     wpa_cli -i wlan0 enable_network "$id"
     logger -t uwe5622-psk-only "stripped PSK-SHA256 from AP key_mgmt (network $id)"
     ;;
 esac
+
+# Not while openastro-hotspot-hold holds the hotspot: its live profile has
+# autoconnect off, and "connection modify" would save that.
+if [ ! -e /run/openastro-hotspot-hold ] \
+    && [ "$(nmcli -g 802-11-wireless-security.key-mgmt connection show "$CONNECTION_UUID" 2>/dev/null)" = wpa-psk ] \
+    && [ -z "$(nmcli -g 802-11-wireless-security.proto connection show "$CONNECTION_UUID" 2>/dev/null)" ]; then
+    nmcli connection modify "$CONNECTION_UUID" wifi-sec.pmf 1 wifi-sec.proto rsn \
+        wifi-sec.pairwise ccmp wifi-sec.group ccmp connection.autoconnect-priority -10 \
+        && logger -t uwe5622-psk-only "restored WPA2/CCMP and priority in the hotspot profile"
+fi
 exit 0
 EOF
 chmod +x /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only
@@ -138,8 +157,9 @@ chmod +x /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only
 # band, channel or password) rewrites the profile without its pmf, proto and
 # cipher lines, and the hotspot then failed to start on both bands, also after a
 # restart (seen 2026-12-30, AlpacaBridge 7.0.0). This default covers a profile
-# that doesn't set pmf. It applies to joined networks too; WPA3 is not lost by
-# it, since WPA3 (SAE) is not available on this radio.
+# that doesn't set pmf. It applies to joined networks too: a WPA2 network set to
+# "PMF required" can't be joined unless its own profile sets pmf=2 or 3. WPA3
+# isn't lost by it, since this radio has no WPA3 (SAE).
 mkdir -p /etc/NetworkManager/conf.d
 cat > /etc/NetworkManager/conf.d/20-openastro-wlan0-pmf.conf <<'EOF'
 [connection-openastro-wlan0]
@@ -402,7 +422,8 @@ install -m 0755 "$(dirname "$0")/openastro-emmc-install.sh" /usr/local/sbin/open
 cat > /etc/systemd/system/openastro-emmc-install.service <<EOF
 [Unit]
 Description=OpenAstro: install to eMMC on first boot from SD
-After=multi-user.target
+# After leds-off, which would turn the installer's blinking red LED solid.
+After=multi-user.target openastro-leds-off.service
 ConditionPathExists=!/etc/openastro-emmc-installed
 
 [Service]
