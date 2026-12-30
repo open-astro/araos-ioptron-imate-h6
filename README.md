@@ -78,8 +78,8 @@ The iMate now boots AraOS from its internal eMMC. The SD card is no longer neede
 
 **Connecting**
 
-- **On the hotspot** (`OpenAstro-XXXX`): `ssh astro@172.24.1.1`. This always
-  works: the access point starts automatically at every boot.
+- **On the hotspot** (`OpenAstro-XXXX`): `ssh astro@172.24.1.1`. This works
+  while the hotspot is on. It's off while the iMate is joined to a WiFi network.
 - **On your network** (Ethernet or WiFi): `ssh astro@openastro.local`, or the
   IP address your router assigned. `.local` names work on macOS, iOS,
   Windows 10/11 and most Linux desktops.
@@ -87,16 +87,15 @@ The iMate now boots AraOS from its internal eMMC. The SD card is no longer neede
   (OpenWrt and GL.iNet do; many routers do not).
 - **If you change the hostname**, use `<new-name>.local`.
 
-### Connect to your own network instead (optional)
+### WiFi: hotspot and your home network
 
 Everything is done from the **WiFi** card in the AlpacaBridge web UI (Server
 Info tab): scan for networks, join one with its password, and manage the
 Personal Hotspot - no command line needed.
 
-**Hotspot-or-client, never both (iMate limitation).** Unlike AraOS boards
-with Broadcom WiFi (e.g. the Orange Pi 4 Pro), the iMate's UWE5622 chip cannot
-run the hotspot and a client connection at the same time. What that means in
-practice:
+**Can it do both at the same time? No.** The iMate either runs its hotspot or
+joins your WiFi network. This is a limit of its WiFi chip (UWE5622). What that
+means in practice:
 
 - While joined to your home network, the `OpenAstro-XXXX` hotspot is **off**.
   Reach the device through your network instead: the AlpacaBridge web UI is at
@@ -109,6 +108,13 @@ practice:
   device from your network).
 - The radio also cannot scan while the hotspot is running, so network lists
   are gathered during a brief hotspot interruption.
+- **After a restart**, the iMate can come up on its hotspot even though your
+  network is saved. This was seen on the SynLink, which sets up WiFi the same
+  way. If `openastro.local` doesn't answer, look for the hotspot, join it and
+  pick your network again in AlpacaBridge.
+
+**To have both, connect the iMate to your network with Ethernet.** The hotspot
+then stays on.
 
 ## AlpacaBridge
 
