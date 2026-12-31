@@ -63,8 +63,9 @@ apt-get install -y -qq \
 # - The driver cannot install the key that management frame protection (PMF)
 #   needs, so a hotspot with PMF on does not start. PMF is off by default for
 #   wlan0 (conf.d below), unless the profile sets pmf itself.
-# - One radio: hotspot or home network, not both. It can scan while the hotspot
-#   is on (checked 2026-12-30).
+# - One radio: hotspot or home network, not both. The driver aborts scans while
+#   the hotspot is on, so the dispatcher hook keeps the networks found before
+#   the hotspot started; otherwise AlpacaBridge has nothing to list or join.
 log "Configuring WiFi (NetworkManager)..."
 
 # Clean up the pre-NM hostapd stack (upgrades / re-runs on older installs).
@@ -122,7 +123,18 @@ cat > /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only <<'EOF'
 case "$2" in up|reapply) ;; *) exit 0 ;; esac
 
 mode=$(nmcli -g 802-11-wireless.mode connection show "$CONNECTION_UUID" 2>/dev/null)
-[ "$mode" = "ap" ] || exit 0
+if [ "$mode" != "ap" ]; then
+    # Joined to a network: forget networks that are gone, as usual.
+    wpa_cli -i wlan0 set bss_expiration_age 180
+    wpa_cli -i wlan0 set bss_expiration_scan_count 2
+    exit 0
+fi
+
+# The driver aborts every scan while the hotspot is on, so the network list
+# would be empty after about three minutes and there would be nothing to join in
+# AlpacaBridge. Keep what was found before the hotspot started.
+wpa_cli -i wlan0 set bss_expiration_age 604800
+wpa_cli -i wlan0 set bss_expiration_scan_count 1000000
 
 id=$(wpa_cli -i wlan0 list_networks 2>/dev/null | awk 'NR==2 {print $1}')
 [ -n "$id" ] || exit 0

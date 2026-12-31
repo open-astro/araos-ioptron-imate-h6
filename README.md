@@ -106,8 +106,11 @@ means in practice:
 - To force the hotspot back while your network is in range, toggle
   **Personal Hotspot** on in the AlpacaBridge WiFi card (this disconnects the
   device from your network).
-- You can look for networks while the hotspot is on. After a restart the list
-  can take about half a minute to fill; press **Scan Again**.
+- The iMate can't search for networks while the hotspot is on. The list then
+  shows the networks it found when it started, and can take about half a minute
+  to fill after a restart. If yours is missing, restart the iMate near your
+  router. With an Ethernet cable connected you can also turn **Personal
+  Hotspot** off and press **Scan Again**.
 - **After a restart**, the iMate looks for your saved network for about 30
   seconds, then starts the hotspot if it can't join. If your router comes on
   later than that, for example after a power cut, restart the iMate or join
