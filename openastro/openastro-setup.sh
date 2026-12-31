@@ -60,9 +60,12 @@ apt-get install -y -qq \
 #   it, clients associate and complete the 4-way handshake reliably.
 # - 5 GHz needs a real regulatory domain before the AP will start (world
 #   domain forbids the channels), so the country is baked in at module load.
-# - The radio cannot scan while beaconing (no AP+STA concurrency); network
-#   lists must be gathered while the hotspot is down. That UX lives in
-#   AlpacaBridge, not here.
+# - The driver cannot install the key that management frame protection (PMF)
+#   needs, so a hotspot with PMF on does not start. PMF is off by default for
+#   wlan0 (conf.d below), unless the profile sets pmf itself.
+# - One radio: hotspot or home network, not both. The driver aborts scans while
+#   the hotspot is on, so the dispatcher hook keeps the networks found before
+#   the hotspot started; otherwise AlpacaBridge has nothing to list or join.
 log "Configuring WiFi (NetworkManager)..."
 
 # Clean up the pre-NM hostapd stack (upgrades / re-runs on older installs).
@@ -102,7 +105,8 @@ options cfg80211 ieee80211_regdom=${AP_COUNTRY}
 EOF
 
 # UWE5622 + NM hotspot fix: strip PSK-SHA256 from the supplicant AP network
-# (see the section comment above).
+# (see the section comment above), and undo what a hotspot save in AlpacaBridge
+# drops from the profile.
 mkdir -p /etc/NetworkManager/dispatcher.d
 cat > /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only <<'EOF'
 #!/bin/sh
@@ -110,11 +114,27 @@ cat > /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only <<'EOF'
 # advertises PSK-SHA256, and NetworkManager hardcodes "WPA-PSK WPA-PSK-SHA256"
 # for AP-mode connections regardless of the pmf setting. Force the supplicant
 # network to plain WPA-PSK whenever a hotspot comes up on wlan0.
+#
+# Saving the hotspot in AlpacaBridge 7.0.0 drops proto, pairwise, group, pmf and
+# autoconnect-priority from its profile (open-astro/AlpacaBridge#4355). The
+# hotspot then also offers WPA1 and TKIP. Force WPA2/CCMP on the running
+# hotspot and put the settings back in the profile for the next start.
 [ "$1" = "wlan0" ] || exit 0
 case "$2" in up|reapply) ;; *) exit 0 ;; esac
 
 mode=$(nmcli -g 802-11-wireless.mode connection show "$CONNECTION_UUID" 2>/dev/null)
-[ "$mode" = "ap" ] || exit 0
+if [ "$mode" != "ap" ]; then
+    # Joined to a network: forget networks that are gone, as usual.
+    wpa_cli -i wlan0 set bss_expiration_age 180
+    wpa_cli -i wlan0 set bss_expiration_scan_count 2
+    exit 0
+fi
+
+# The driver aborts every scan while the hotspot is on, so the network list
+# would be empty after about three minutes and there would be nothing to join in
+# AlpacaBridge. Keep what was found before the hotspot started.
+wpa_cli -i wlan0 set bss_expiration_age 604800
+wpa_cli -i wlan0 set bss_expiration_scan_count 1000000
 
 id=$(wpa_cli -i wlan0 list_networks 2>/dev/null | awk 'NR==2 {print $1}')
 [ -n "$id" ] || exit 0
@@ -123,14 +143,41 @@ km=$(wpa_cli -i wlan0 get_network "$id" key_mgmt 2>/dev/null)
 case "$km" in
 *SHA256*)
     wpa_cli -i wlan0 set_network "$id" key_mgmt WPA-PSK
+    wpa_cli -i wlan0 set_network "$id" proto RSN
+    wpa_cli -i wlan0 set_network "$id" pairwise CCMP
+    wpa_cli -i wlan0 set_network "$id" group CCMP
     wpa_cli -i wlan0 disable_network "$id"
     wpa_cli -i wlan0 enable_network "$id"
     logger -t uwe5622-psk-only "stripped PSK-SHA256 from AP key_mgmt (network $id)"
     ;;
 esac
+
+# Not while openastro-hotspot-hold holds the hotspot: its live profile has
+# autoconnect off, and "connection modify" would save that.
+if [ ! -e /run/openastro-hotspot-hold ] \
+    && [ "$(nmcli -g 802-11-wireless-security.key-mgmt connection show "$CONNECTION_UUID" 2>/dev/null)" = wpa-psk ] \
+    && [ -z "$(nmcli -g 802-11-wireless-security.proto connection show "$CONNECTION_UUID" 2>/dev/null)" ]; then
+    nmcli connection modify "$CONNECTION_UUID" wifi-sec.pmf 1 wifi-sec.proto rsn \
+        wifi-sec.pairwise ccmp wifi-sec.group ccmp connection.autoconnect-priority -10 \
+        && logger -t uwe5622-psk-only "restored WPA2/CCMP and priority in the hotspot profile"
+fi
 exit 0
 EOF
 chmod +x /etc/NetworkManager/dispatcher.d/90-uwe5622-psk-only
+
+# PMF off by default on wlan0. Saving the hotspot in AlpacaBridge (a new name,
+# band, channel or password) rewrites the profile without its pmf, proto and
+# cipher lines, and the hotspot then failed to start on both bands, also after a
+# restart (seen 2026-12-30, AlpacaBridge 7.0.0). This default covers a profile
+# that doesn't set pmf. It applies to joined networks too: a WPA2 network set to
+# "PMF required" can't be joined unless its own profile sets pmf=2 or 3. WPA3
+# isn't lost by it, since this radio has no WPA3 (SAE).
+mkdir -p /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/20-openastro-wlan0-pmf.conf <<'EOF'
+[connection-openastro-wlan0]
+match-device=interface-name:wlan0
+wifi-sec.pmf=1
+EOF
 
 # The hotspot profile, under AlpacaBridge's well-known id ("OpenAstro-AP") so
 # the web UI's Personal Hotspot card edits this exact profile. Low autoconnect
@@ -184,7 +231,14 @@ for _ in $(seq 1 30); do [ -r "/sys/class/net/$IFACE/address" ] && break; sleep 
 mac=$(tr -d ':' < "/sys/class/net/$IFACE/address" | tr 'a-f' 'A-F')
 want="${AP_SSID_PREFIX}-${mac: -4}"
 cur=$(nmcli -g 802-11-wireless.ssid connection show OpenAstro-AP 2>/dev/null) || exit 0
-[ "$cur" = "$want" ] && exit 0
+# Only replace the image's placeholder; a name set in AlpacaBridge stays.
+[ "$cur" = "${AP_SSID_PREFIX}-AP" ] || exit 0
+# While openastro-hotspot-hold holds the hotspot, its live profile has
+# autoconnect off; "connection modify" would save that.
+for _ in $(seq 1 200); do
+    [ -e /run/openastro-hotspot-hold ] || break
+    sleep 1
+done
 nmcli connection modify OpenAstro-AP 802-11-wireless.ssid "$want"
 # Bounce the hotspot if it already beacons under the placeholder name.
 if nmcli -g GENERAL.STATE connection show OpenAstro-AP 2>/dev/null | grep -q activated; then
@@ -209,6 +263,42 @@ ExecStart=/usr/local/sbin/openastro-ap-ssid.sh
 WantedBy=multi-user.target
 EOF
 systemctl enable openastro-ap-ssid.service >/dev/null 2>&1
+
+# Saved WiFi before the hotspot at boot: both use wlan0, and NetworkManager can
+# start the hotspot before it has tried a saved network, so the unit doesn't
+# rejoin it after a reboot. See the script.
+install -m 0755 "$(dirname "$0")/openastro-hotspot-hold" /usr/local/sbin/openastro-hotspot-hold
+cat > /etc/systemd/system/openastro-hotspot-hold.service <<'EOF'
+[Unit]
+Description=OpenAstro: hold the hotspot while a saved WiFi network connects
+After=local-fs.target
+Before=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/local/sbin/openastro-hotspot-hold prepare
+
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/openastro-hotspot-release.service <<'EOF'
+[Unit]
+Description=OpenAstro: start the hotspot if no saved WiFi network connects
+After=NetworkManager.service openastro-hotspot-hold.service
+Wants=NetworkManager.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/sbin/openastro-hotspot-hold release
+ExecStopPost=-/usr/local/sbin/openastro-hotspot-hold unhold
+RuntimeMaxSec=180
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable openastro-hotspot-hold.service openastro-hotspot-release.service >/dev/null 2>&1
 
 log "WiFi configured (NM hotspot profile OpenAstro-AP)."
 
@@ -344,7 +434,8 @@ install -m 0755 "$(dirname "$0")/openastro-emmc-install.sh" /usr/local/sbin/open
 cat > /etc/systemd/system/openastro-emmc-install.service <<EOF
 [Unit]
 Description=OpenAstro: install to eMMC on first boot from SD
-After=multi-user.target
+# After leds-off, which would turn the installer's blinking red LED solid.
+After=multi-user.target openastro-leds-off.service
 ConditionPathExists=!/etc/openastro-emmc-installed
 
 [Service]
@@ -370,14 +461,19 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/opena
 apt-get update -qq
 apt-get install -y -qq alpacabridge >/dev/null
 log "AlpacaBridge $(dpkg-query -W -f '${Version}' alpacabridge) installed."
-# Seed the WiFi regulatory country so the 5 GHz hotspot is allowed out of the
-# box (AlpacaBridge requires a persisted country before 5 GHz AP settings and
-# reads it from its state dir; the user can change it in the web UI).
-install -d /etc/alpacabridge/config
-if [ ! -f /etc/alpacabridge/config/wifi_country ]; then
-    echo "${AP_COUNTRY}" > /etc/alpacabridge/config/wifi_country
+# Seed the WiFi regulatory country so 5 GHz hotspot changes are allowed out of
+# the box: AlpacaBridge refuses them until a country is saved. It reads the
+# country from its state directory (images up to v2026.12.19 wrote it to
+# /etc/alpacabridge/config, which AlpacaBridge does not read). The user can
+# change it in the web UI.
+AB_CONFIG=/var/lib/alpacabridge/config
+install -d -o alpacabridge -g alpacabridge "$AB_CONFIG"
+if [ ! -f "$AB_CONFIG/wifi_country" ]; then
+    echo "${AP_COUNTRY}" > "$AB_CONFIG/wifi_country"
+    chown alpacabridge:alpacabridge "$AB_CONFIG/wifi_country"
 fi
-chown -R alpacabridge:alpacabridge /etc/alpacabridge/config 2>/dev/null || true
+rm -f /etc/alpacabridge/config/wifi_country
+rmdir /etc/alpacabridge/config 2>/dev/null || true
 fi
 
 log "OpenAstro OS layer complete (NM WiFi + libgpiod/GPIO + LEDs + eMMC auto-installer + AlpacaBridge)."
