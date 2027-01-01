@@ -108,7 +108,7 @@ The iMate can't see 6 GHz networks. If you have a WiFi 6E or 7 router, use its 2
 
 - **At a dark site:** the hotspot. Switch it to 2.4 GHz if you need more reach, or if a device can't see it on 5 GHz.
 - **At home:** join your 5 GHz network if the signal is good where the iMate sits, otherwise your 2.4 GHz network.
-- **Hotspot and your network together:** connect the iMate to your network with an Ethernet cable. The hotspot then stays on.
+- **Hotspot and your network together:** connect the iMate to your network with an Ethernet cable and leave the hotspot on. If you saved a WiFi network before, press **Forget** next to it first. Otherwise the iMate joins it after a restart and the hotspot stays off.
 
 ### WiFi: hotspot and your home network
 
@@ -123,11 +123,14 @@ Everything is done from the **WiFi** card in the AlpacaBridge web UI (**Server I
 - To force the hotspot back while your network is in range, toggle
   **Personal Hotspot** on in the AlpacaBridge WiFi card (this disconnects the
   device from your network).
+- **Don't switch Personal Hotspot off before you join a network.** Joining turns the hotspot off for you, and it can still come back at a dark site. If you switch it off yourself, it stays off, also after a restart, and away from home you then need an Ethernet cable to reach the iMate.
+- **After a wrong WiFi password**, press **Forget** next to the network before you try again. Otherwise AlpacaBridge uses the same wrong password without asking ([AlpacaBridge #4415](https://github.com/open-astro/AlpacaBridge/issues/4415)).
 - The iMate can't search for networks while the hotspot is on. The list then
   shows the networks it found when it started, and can take about half a minute
   to fill after a restart. If yours is missing, restart the iMate near your
   router. With an Ethernet cable connected you can also turn **Personal
-  Hotspot** off and press **Scan Again**.
+  Hotspot** off and press **Scan Again**. The hotspot then stays off until you
+  turn it back on.
 - **After a restart**, the iMate looks for your saved network for about 30
   seconds, then starts the hotspot if it can't join. If your router comes on
   later than that, for example after a power cut, restart the iMate or join
@@ -137,6 +140,8 @@ Everything is done from the **WiFi** card in the AlpacaBridge web UI (**Server I
 ### Changing the hotspot band or name
 
 In the **WiFi** card, choose **2.4 GHz** or **5 GHz** under **Personal Hotspot**. Your phone loses the connection for a moment; join the hotspot again. The image sets your country to US, so if you're somewhere else, choose your country there too.
+
+**Only change the hotspot's name, password or band while the hotspot is on.** If you change them while the iMate is joined to a WiFi network, AlpacaBridge saves the hotspot as off. It then stays off, also after a restart, until you turn **Personal Hotspot** on again ([AlpacaBridge #4414](https://github.com/open-astro/AlpacaBridge/issues/4414)).
 
 When you switch bands, the channel is picked from the hotspot's name. You can't choose it in AlpacaBridge. An iPhone joined on 2.4 GHz channel 6 and on 5 GHz channels 40 and 149 (2026-12-31).
 
